@@ -227,6 +227,14 @@ Measured on **RTX 4050 Laptop 6 GB** (`5,152 MB` Windows WDDM budget) + **i7-136
 - **VRAM 3D Peak (`v5.2.3`):** `4,509 / 5,152 MB` in Native (`643 MB` headroom) and `4,623 / 5,152 MB` with DLSS FG `2x` (`529 MB` headroom, `0` stream refusals, `0` PSO mid-play stalls, `0` errors)
 - **Full Ray Tracing active:** RTGI, RT Reflections, and RT Shadows run by default on all RTX/RX cards; 8 GB+ and desktop GPUs achieve higher base FPS and render scales.
 
+## Sandy Bridge / i7-2700K compatibility
+
+This fork's Windows x64 Rust build is configured for the Intel Sandy Bridge instruction baseline (\`target-cpu=sandybridge\`). The Core i7-2700K supports AVX but does not support AVX2, FMA3, F16C, BMI1 or BMI2. AVX2/BMI2-optimized routines already present in the code must remain behind their runtime CPU-feature checks so that the scalar or baseline path is selected on older processors.
+
+**Compatibility status: experimental, not yet verified on a physical i7-2700K.** A successful compile or CI test does not prove that every runtime dependency, injected module, graphics driver, or game code path is compatible. The GPU must still satisfy the project's Direct3D 12 feature requirements. Do not treat this build as a guaranteed boot until it has been launched and tested on the target PC.
+
+The dedicated [Sandy Bridge workflow](.github/workflows/sandybridge-compat.yml) builds the runtime and launcher as separate outputs, checks the compiler target features, and runs workspace tests in parallel.
+
 ## Building From Source
 
 **Runtime (`larp.exe`)** - Rust + MSVC + Windows 11 SDK. This fork targets Sandy Bridge by default on Windows x64 (`target-cpu=sandybridge`); AVX2/BMI2 fast paths are selected only after runtime feature checks. The stock upstream release still targets x86-64-v3. Sandy Bridge hardware compatibility remains experimental until tested on a real i7-2700K-class CPU:
