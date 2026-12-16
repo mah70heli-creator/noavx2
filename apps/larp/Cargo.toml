@@ -19,7 +19,9 @@ larp-gpu.workspace = true
 mimalloc.workspace = true
 anyhow.workspace = true
 blake3.workspace = true
-iced-x86.workspace = true
+# The translator emits replacement instructions and needs iced-x86's encoder
+# and instruction constructors in addition to the loader's decoder features.
+iced-x86 = { workspace = true, features = ["std", "decoder", "encoder", "instr_info"] }
 memchr.workspace = true
 clap.workspace = true
 walkdir.workspace = true
@@ -28,8 +30,6 @@ tracing.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_SystemInformation"] }
 
 [features]
-# Debug-level logs and the debugging switches (frame capture, stack dumps,
-# the host debug layer, scripted keys). Off in a plain release build.
 diagnostics = [
     "larp-core/diagnostics",
     "larp-gpu/diagnostics",
@@ -37,12 +37,7 @@ diagnostics = [
     "larp-loader/diagnostics",
     "larp-shader/diagnostics",
 ]
-# A Tracy profiler client (`larp-tracy`): zones, frame marks, plots and
-# thread names for `tracy-profiler` or `tracy-capture` to read. Off in the
-# release and diag builds.
 tracy = ["larp-tracy/tracy"]
-# NVIDIA's Aftermath on Windows (`larp-gpu` `aftermath.rs`, `LARP_AFTERMATH`): built only
-# when asked for (`--features aftermath`).
 aftermath = ["larp-hle/aftermath"]
 
 [lints]
