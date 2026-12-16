@@ -519,6 +519,7 @@ namespace AmerLauncher
         public string Prompts = "auto";
         public string ForceAf = "16";
         public string StreamBudget = "Auto";
+        public string PipelineMode = "Balanced";
         public string AfterLaunch = "minimize";
 
         public bool SkipIntro = true;
@@ -597,6 +598,7 @@ namespace AmerLauncher
                         case "prompts": c.Prompts = v; break;
                         case "force_af": c.ForceAf = v; break;
                         case "stream_budget": c.StreamBudget = v; break;
+                        case "pipeline_mode": c.PipelineMode = NormalizePipelineMode(v); break;
                         case "after_launch": c.AfterLaunch = v; break;
                         case "skip_intro": c.SkipIntro = b; break;
                         case "ray_tracing": c.RayTracing = b; break;
@@ -638,6 +640,7 @@ namespace AmerLauncher
             sb.AppendLine("prompts = " + Prompts);
             sb.AppendLine("force_af = " + ForceAf);
             sb.AppendLine("stream_budget = " + StreamBudget);
+            sb.AppendLine("pipeline_mode = " + PipelineMode);
             sb.AppendLine("after_launch = " + AfterLaunch);
             sb.AppendLine("skip_intro = " + (SkipIntro ? "1" : "0"));
             sb.AppendLine("ray_tracing = " + (RayTracing ? "1" : "0"));
@@ -652,6 +655,14 @@ namespace AmerLauncher
             sb.AppendLine("dualsense = " + (DualSense ? "1" : "0"));
             sb.AppendLine("trainer = " + (Trainer ? "1" : "0"));
             File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        private static string NormalizePipelineMode(string raw)
+        {
+            if (string.Equals(raw, "Full", StringComparison.OrdinalIgnoreCase)) return "Full";
+            if (string.Equals(raw, "Fast", StringComparison.OrdinalIgnoreCase)) return "Fast";
+            if (string.Equals(raw, "Lazy", StringComparison.OrdinalIgnoreCase)) return "Lazy";
+            return "Balanced";
         }
 
         private static string NormalizeGpuModeConfig(string raw)
@@ -1474,7 +1485,7 @@ namespace AmerLauncher
         private readonly List<SettingRowPanel> _iniRows = new List<SettingRowPanel>();
         private readonly Dictionary<string, AccentButton> _advCatButtons = new Dictionary<string, AccentButton>();
         private SegmentedControl _segConsole, _segDisplayMode, _segForceAf, _segAfterLaunch;
-        private ModernDropdown _ddStreamBudget;
+        private ModernDropdown _ddStreamBudget, _ddPipelineMode;
         private ToggleSwitch _tgOpt6Gb, _tgRt, _tgSkipIntro, _tgHdr, _tgForce60, _tgNoTearing, _tgTrainer, _tgStrictAlias;
         private Label _lblGameDirVal, _lblNvHeapVal, _lblPagefileVal, _lblDiskVal, _lblAdvUpdateVal;
         private AccentButton _btnNvHeap, _btnPagefile, _btnAdvCheckUpdate;
@@ -1998,6 +2009,7 @@ namespace AmerLauncher
             _segForceAf = new SegmentedControl(new[] { "16", "8", "4", "0" }, _dpi);
             _segAfterLaunch = new SegmentedControl(new[] { "minimize", "close", "keep" }, _dpi);
             _ddStreamBudget = new ModernDropdown(new[] { "Auto", "2048", "2560", "3072", "3584", "4096" }, _dpi, 140, true);
+            _ddPipelineMode = new ModernDropdown(new[] { "Full", "Balanced", "Fast", "Lazy" }, _dpi, 140);
             _tgOpt6Gb = new ToggleSwitch(_dpi);
             _tgRt = new ToggleSwitch(_dpi);
             _tgSkipIntro = new ToggleSwitch(_dpi);
@@ -2030,6 +2042,7 @@ namespace AmerLauncher
             AddRow(flp, "On Launch", "What AMER does after launching the game.", _segAfterLaunch);
             AddRow(flp, "In-Game Trainer", "Enable trainer menu in F10 overlay.", _tgTrainer);
             AddRow(flp, "Stream Budget (MB)", "Streaming memory limit (Auto adapts dynamically).", _ddStreamBudget);
+            AddRow(flp, "Pipeline Mode", "Full prepares every pipeline; Balanced prepares compute and previously-used graphics; Fast skips the first wait for ordinary graphics; Lazy defers unseen graphics and, when the title watchdog is available, unused compute until first dispatch.", _ddPipelineMode);
             AddRow(flp, "Water Halo Alias Fix", "Strict tiled memory aliasing for beach/water artifacts (uses more VRAM).", _tgStrictAlias);
 
             EventHandler sync = (s, e) =>
@@ -2048,6 +2061,7 @@ namespace AmerLauncher
                 _cfg.ForceAf = _segForceAf.SelectedValue;
                 _cfg.AfterLaunch = _segAfterLaunch.SelectedValue;
                 _cfg.StreamBudget = _ddStreamBudget.SelectedValue;
+                _cfg.PipelineMode = NormalizePipelineMode(_ddPipelineMode.SelectedValue);
                 _cfg.SkipIntro = _tgSkipIntro.Checked;
                 _cfg.HdrOutput = _tgHdr.Checked;
                 _cfg.Force60Hz = _tgForce60.Checked;
@@ -2085,6 +2099,7 @@ namespace AmerLauncher
             _segForceAf.SelectedChanged += sync;
             _segAfterLaunch.SelectedChanged += sync;
             _ddStreamBudget.SelectedChanged += sync;
+            _ddPipelineMode.SelectedChanged += sync;
             _tgSkipIntro.CheckedChanged += sync;
             _tgHdr.CheckedChanged += sync;
             _tgForce60.CheckedChanged += sync;
@@ -2645,6 +2660,7 @@ namespace AmerLauncher
                 _segForceAf.SelectedValue = _cfg.ForceAf;
                 _segAfterLaunch.SelectedValue = _cfg.AfterLaunch;
                 _ddStreamBudget.SelectedValue = _cfg.StreamBudget;
+                _ddPipelineMode.SelectedValue = NormalizePipelineMode(_cfg.PipelineMode);
                 _tgSkipIntro.Checked = _cfg.SkipIntro;
                 _tgHdr.Checked = _cfg.HdrOutput;
                 _tgForce60.Checked = _cfg.Force60Hz;
@@ -3147,6 +3163,7 @@ namespace AmerLauncher
             env["LARP_SDL_PATH"] = Path.Combine(_larpRoot, "bin");
             if (Directory.Exists(srDir)) env["LARP_SHADER_REPLACE"] = srDir;
             env["LARP_RESOLUTION"] = res;
+            env["LARP_PIPELINE_MODE"] = NormalizePipelineMode(_cfg.PipelineMode).ToLowerInvariant();
 
             long freeGb = GetFreeDiskGb(_larpRoot);
             int dstorageCap = ComputeDstorageCapGb(freeGb);
