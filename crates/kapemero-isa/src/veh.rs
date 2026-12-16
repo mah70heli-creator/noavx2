@@ -151,14 +151,21 @@ fn profile_enabled() -> bool {
 pub fn bridge_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        if let Some(v) = std::env::var_os("VICTORY_SANDYBRIDGE_BRIDGE") {
-            return v != "0";
+        if let Ok(value) = std::env::var("LARP_SANDYBRIDGE_BRIDGE") {
+            return !matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no");
+        }
+        // Keep the legacy override usable for existing test setups.
+        if let Some(value) = std::env::var_os("VICTORY_SANDYBRIDGE_BRIDGE") {
+            return value != "0";
         }
         #[cfg(target_arch = "x86_64")]
-        let lacks_avx2 = !std::arch::is_x86_feature_detected!("avx2");
+        {
+            !std::arch::is_x86_feature_detected!("avx2")
+        }
         #[cfg(not(target_arch = "x86_64"))]
-        let lacks_avx2 = false;
-        lacks_avx2 && std::env::var_os("VICTORY_SKIP_CPU_CHECK").is_some_and(|v| v == "1")
+        {
+            false
+        }
     })
 }
 
