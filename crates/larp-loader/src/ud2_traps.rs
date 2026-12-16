@@ -85,6 +85,14 @@ unsafe fn apply(ctx: &mut CONTEXT, ins: &Instruction) -> bool {
         Mnemonic::Movbe => unsafe { emulate_movbe(ctx, ins) },
         Mnemonic::Vpmovmskb => emulate_vpmovmskb(ctx, ins),
         Mnemonic::Vcvtph2ps | Mnemonic::Vcvtps2ph => unsafe { emulate_f16c(ctx, ins) },
+        Mnemonic::Vgatherdps
+        | Mnemonic::Vgatherdpd
+        | Mnemonic::Vgatherqps
+        | Mnemonic::Vgatherqpd
+        | Mnemonic::Vpgatherdd
+        | Mnemonic::Vpgatherdq
+        | Mnemonic::Vpgatherqd
+        | Mnemonic::Vpgatherqq => unsafe { emulate_avx2_gather(ctx, ins) },
         Mnemonic::Vpaddb
         | Mnemonic::Vpaddw
         | Mnemonic::Vpaddd
@@ -338,6 +346,90 @@ fn emulate_vpmovmskb(ctx: &mut CONTEXT, ins: &Instruction) -> bool {
     }
     // Writing a 32-bit GPR zero-extends to 64 bits automatically in write_gpr_sized.
     write_gpr_sized(ctx, ins.op0_register(), mask)
+}
+
+
+/// Scalar fallback for AVX2 VSIB gather instructions. Each active lane is
+/// loaded independently and its sign-mask is cleared, matching gather's
+/// destructive-mask semantics. This is intentionally a slow fallback for
+/// rare gather instructions; normal AVX2 integer operations use static rewrites.
+#[cfg(windows)]
+unsafe fn emulate_avx2_gather(ctx: &mut CONTEXT, ins: &Instruction) -> bool {
+    let m = ins.mnemonic();
+    if ins.op0_kind() != OpKind::Register
+        || ins.op1_kind() != OpKind::Memory
+        || ins.op2_kind() != OpKind::Register
+        || !ins.is_vsib()
+    {
+        return false;
+    }
+
+    let dst_reg = ins.op0_register();
+    let mask_reg = ins.op2_register();
+    let index_reg = ins.memory_index();
+    let dst_bytes = dst_reg.size();
+    let data_bytes = match m {
+        Mnemonic::Vgatherdpd | Mnemonic::Vgatherqpd
+        | Mnemonic::Vpgatherdq | Mnemonic::Vpgatherqq => 8usize,
+        _ => 4usize,
+    };
+    let index_bytes = match m {
+        Mnemonic::Vgatherqps | Mnemonic::Vgatherqpd
+        | Mnemonic::Vpgatherqd | Mnemonic::Vpgatherqq => 8usize,
+        _ => 4usize,
+    };
+    if !matches!(dst_bytes, 16 | 32)
+        || !matches!(index_reg, Register::XMM0..=Register::XMM15 | Register::YMM0..=Register::YMM15)
+        || !matches!(mask_reg, Register::XMM0..=Register::XMM15 | Register::YMM0..=Register::YMM15)
+    {
+        return false;
+    }
+    if !matches!(ins.segment_prefix(), Register::None | Register::DS | Register::SS | Register::CS | Register::ES) {
+        return false;
+    }
+
+    let lanes = dst_bytes / data_bytes;
+    let base = if ins.memory_base() == Register::None {
+        0
+    } else {
+        let Some(v) = read_gpr64_by_full(ctx, ins.memory_base()) else { return false };
+        v
+    };
+    let indices = unsafe { read_ymm_bytes(ctx, index_reg) };
+    let mut dst = unsafe { read_ymm_bytes(ctx, dst_reg) };
+    let mut mask = unsafe { read_ymm_bytes(ctx, mask_reg) };
+    let disp = ins.memory_displacement64() as i64;
+    let scale = i64::from(ins.memory_index_scale());
+
+    for lane in 0..lanes {
+        let index_off = lane * index_bytes;
+        let index = if index_bytes == 4 {
+            i32::from_le_bytes(indices[index_off..index_off + 4].try_into().unwrap()) as i64
+        } else {
+            i64::from_le_bytes(indices[index_off..index_off + 8].try_into().unwrap())
+        };
+        let mask_off = lane * data_bytes;
+        let mask_sign = mask[mask_off + data_bytes - 1] & 0x80;
+        if mask_sign == 0 {
+            continue;
+        }
+        let address = base
+            .wrapping_add(index.wrapping_mul(scale) as u64)
+            .wrapping_add(disp as u64);
+        // SAFETY: this is the exact per-lane memory operand of the faulting
+        // gather. Use unaligned scalar reads, as the instruction permits.
+        if data_bytes == 4 {
+            let value = unsafe { (address as *const u32).read_unaligned() };
+            dst[mask_off..mask_off + 4].copy_from_slice(&value.to_le_bytes());
+        } else {
+            let value = unsafe { (address as *const u64).read_unaligned() };
+            dst[mask_off..mask_off + 8].copy_from_slice(&value.to_le_bytes());
+        }
+        mask[mask_off..mask_off + data_bytes].fill(0);
+    }
+
+    unsafe { write_ymm_bytes(ctx, dst_reg, &dst) }
+        && unsafe { write_ymm_bytes(ctx, mask_reg, &mask) }
 }
 
 #[cfg(windows)]
