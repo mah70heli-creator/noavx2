@@ -1,0 +1,65 @@
+name: Sandy Bridge compatibility build
+
+on:
+  push:
+    branches: [sandybridge-compat]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sandybridge-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-sandy-bridge:
+    name: Windows x64 / Intel Sandy Bridge baseline
+    runs-on: windows-latest
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: 1
+      # i7-2700K supports AVX but not AVX2, FMA3, F16C, BMI1 or BMI2.
+      # This prevents rustc from auto-emitting instructions newer than Sandy Bridge.
+      RUSTFLAGS: -C target-cpu=sandybridge
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.98.1
+
+      - name: Verify compiler target feature baseline
+        shell: pwsh
+        run: |
+          $cfg = rustc --print cfg -C target-cpu=sandybridge
+          $features = $cfg | Where-Object { $_ -match '^target_feature=' }
+          $forbidden = @('avx2', 'f16c', 'fma', 'bmi1', 'bmi2')
+          foreach ($feature in $forbidden) {
+            if ($features -match ('"' + $feature + '"')) {
+              Write-Error "Sandy Bridge baseline unexpectedly enables $feature"
+              exit 1
+            }
+          }
+          Write-Host "Sandy Bridge target features:"
+          $features
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run locked workspace tests
+        run: cargo test --locked --workspace
+
+      - name: Build optimized Sandy Bridge binary
+        run: cargo build --locked --release -p larp
+
+      - name: Upload Sandy Bridge build
+        uses: actions/upload-artifact@v4
+        with:
+          name: AMER-SandyBridge-x64-${{ github.sha }}
+          path: target/release/larp.exe
+          if-no-files-found: error
+          retention-days: 14
