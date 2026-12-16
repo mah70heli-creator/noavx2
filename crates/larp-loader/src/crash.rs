@@ -359,9 +359,15 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     // an instruction of the console's CPU this one lacks: emulated, the title goes on
     // SAFETY: the system passed a non-null exception record above.
     if unsafe { (*pointers.ExceptionRecord).ExceptionCode } == EXCEPTION_ILLEGAL_INSTRUCTION {
-        // SAFETY: the faulting thread's context, for the exception being dispatched.
-        // Static-rewriter fallback: emulate registered UD2 substitutions
-        // (including F16C) before the console-specific instruction handler.
+        // Kapemero owns the Sandy Bridge fallback: it first resolves its
+        // registered UD2 sites, then decodes/emulates remaining unsupported
+        // Zen-2 instructions with full XSTATE/YMM context preservation.
+        // SAFETY: Windows supplied valid exception pointers above.
+        if unsafe { kapemero_isa::veh::emulate_exception(info) } {
+            return -1; // EXCEPTION_CONTINUE_EXECUTION
+        }
+        // Retain the existing console-specific fallbacks for non-Kapemero
+        // instructions and older title compatibility cases.
         if unsafe { crate::ud2_traps::emulate(&mut *(*info).ContextRecord) } {
             return -1; // EXCEPTION_CONTINUE_EXECUTION
         }
