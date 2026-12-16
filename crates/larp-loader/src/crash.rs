@@ -360,6 +360,11 @@ unsafe extern "system" fn handler(info: *mut EXCEPTION_POINTERS) -> i32 {
     // SAFETY: the system passed a non-null exception record above.
     if unsafe { (*pointers.ExceptionRecord).ExceptionCode } == EXCEPTION_ILLEGAL_INSTRUCTION {
         // SAFETY: the faulting thread's context, for the exception being dispatched.
+        // Static-rewriter fallback: emulate registered UD2 substitutions
+        // (including F16C) before the console-specific instruction handler.
+        if unsafe { crate::ud2_traps::emulate(&mut *(*info).ContextRecord) } {
+            return -1; // EXCEPTION_CONTINUE_EXECUTION
+        }
         let r = unsafe { crate::console_insn::emulate(&mut *(*info).ContextRecord) };
         if r != 0 {
             return r;
