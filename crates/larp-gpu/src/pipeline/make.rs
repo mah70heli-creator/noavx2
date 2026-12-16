@@ -1383,16 +1383,18 @@ fn queue_skips_warmed(warmed: bool, world: bool) -> bool {
 /// At the title's creation of a pipeline: the one with its key, queued for
 /// the workers. The first creation starts the listed ones ([`listed`]).
 pub(crate) fn created(p: Pending) -> Arc<Pending> {
-    static LISTED: std::sync::Once = std::sync::Once::new();
-    if lazy_pipelines() {
-        // Mirror VODKA's selective-startup hold without replaying the full
-        // manifest: queue compute and important graphics as the title creates them.
-        HOLD.store(true, Ordering::Relaxed);
-        LISTED_QUEUED.store(true, Ordering::Relaxed);
-        progress();
-    } else {
-        LISTED.call_once(listed);
-    }
+    static START: std::sync::Once = std::sync::Once::new();
+    START.call_once(|| {
+        if lazy_pipelines() {
+            // Mirror VODKA's selective-startup hold without replaying the full
+            // manifest: queue compute and important graphics as the title creates them.
+            HOLD.store(true, Ordering::Relaxed);
+            LISTED_QUEUED.store(true, Ordering::Relaxed);
+            progress();
+        } else {
+            listed();
+        }
+    });
     CREATED[usize::from(p.computes())].fetch_add(1, Ordering::Relaxed);
     let p = shared(p);
     // The world's load (after the menu's hold, before the render phases):
