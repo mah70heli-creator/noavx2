@@ -310,6 +310,7 @@ name = "larp-loader"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "kapemero-isa",
  "blake3",
  "iced-x86",
  "larp-core",
