@@ -309,16 +309,6 @@ pub fn run(
     crate::hooks::fence_wait(&hash, image.base());
     crate::hooks::pongo_rt_tune(&hash, image.base());
 
-    // Rewrite unsupported x86 instructions in the main image and every
-    // eagerly mapped title DLL before any title thread is started.
-    // SAFETY: all images are mapped and bound, and title code has not run.
-    unsafe {
-        crate::ivy_bridge::install_image(&exe_name, &image)?;
-        for (name, dll) in &dlls {
-            crate::ivy_bridge::install_image(name, dll)?;
-        }
-    }
-
     let late = LateDlls {
         host: resolver.host.clone(),
         title_dir: title_dir.to_owned(),
@@ -654,11 +644,6 @@ impl LateDlls {
                     );
                     show(name, dll.bind_imports(&resolver, self.policy)?);
                     set_image_path(dll.base(), &self.title_dir.join(name));
-                }
-                // Rewrite newly mapped title DLLs before their DllMain can execute.
-                // SAFETY: the DLLs are mapped and imports are bound; no code in them has run.
-                for (name, dll) in &new {
-                    unsafe { crate::ivy_bridge::install_image(name, dll)? };
                 }
                 // Visible before their `DllMain`s run, which may load more.
                 mapped.extend(new.iter().cloned());
