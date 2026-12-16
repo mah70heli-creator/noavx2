@@ -35,7 +35,7 @@
 | | Minimum (6 GB) | Recommended (8 GB+) |
 | :--- | :--- | :--- |
 | OS | Windows 10 / 11 64-bit | Windows 11 64-bit |
-| CPU | x86-64-v3 (AVX2 required) | 6+ cores with AVX2 |
+| CPU | AVX-capable x86-64; Sandy Bridge build experimental (not hardware-verified) | 6+ cores with AVX2 |
 | GPU | RTX 20-series+ / RX 6000+ (DX12 SM 6.6, Mesh Shaders, DXR 1.1; 6 GB VRAM) | RTX 30/40/50 (8 GB+ VRAM) |
 | RAM | 16 GB dual-channel + SSD pagefile | 16-32 GB |
 | Disk | SSD (~20 GB free for shader cache) | NVMe SSD |
@@ -98,6 +98,10 @@ Recommended on 12-16 GB RAM PCs before compiling shaders or playing, to prevent 
 - **`6 GB VRAM Optimization`:** turns on Tier-A heap tuning (`LARP_TIER_A_TUNE=1`), 4K-to-1080p UI target scaling (`LARP_UI_HALF=1`, saves ~420 MB VRAM with 0% visual loss), `0.50` render scale, async residency, `series-s`, and `Auto` stream budget.
 - **`default` in Settings:** leaves the key out of `settings.ini` so the console profile's stock value is used. Any changed option gets a red dot and a `settings.ini.launcher.bak` backup is saved automatically.
 
+### HDD installations
+
+An SSD is still recommended. If the game files must stay on an HDD, install the AMER runtime/launcher folder on an SSD when possible so its shader and decoded-data caches stay on faster storage; the game folder can be selected separately. The launcher already limits the persistent DirectStorage decoded cache according to free space and uses a small worker pool on 8-thread CPUs. Keep **Stream Budget** on **Auto** and compile shaders once before playing. HDD performance and stutter behaviour still need real-hardware testing.
+
 ### 5. Compile Shaders & Play
 1. On first setup (or after a compiler update), click **`Compile Shaders`** once and wait for it to finish. You do not need to run it again for the same build.
 2. Click **`PLAY`**.
@@ -124,7 +128,7 @@ Recommended on 12-16 GB RAM PCs before compiling shaders or playing, to prevent 
 | | Minimal (6 GB) | Rekomendasi (8 GB+) |
 | :--- | :--- | :--- |
 | OS | Windows 10 / 11 64-bit | Windows 11 64-bit |
-| CPU | x86-64-v3 (wajib AVX2) | 6+ core AVX2 |
+| CPU | x86-64 dengan AVX; build Sandy Bridge eksperimental (belum diuji di hardware asli) | 6+ core AVX2 |
 | GPU | RTX 20-series+ / RX 6000+ (DX12 SM 6.6, Mesh Shaders, DXR 1.1; 6 GB VRAM) | RTX 30/40/50 (8 GB+ VRAM) |
 | RAM | 16 GB dual-channel + pagefile SSD | 16-32 GB |
 | Disk | SSD (sisa ~20 GB buat cache shader) | NVMe SSD |
@@ -225,10 +229,9 @@ Measured on **RTX 4050 Laptop 6 GB** (`5,152 MB` Windows WDDM budget) + **i7-136
 
 ## Building From Source
 
-**Runtime (`larp.exe`)** - Rust + MSVC + Windows 11 SDK (`x86-64-v3`):
+**Runtime (`larp.exe`)** - Rust + MSVC + Windows 11 SDK. This fork targets Sandy Bridge by default on Windows x64 (`target-cpu=sandybridge`); AVX2/BMI2 fast paths are selected only after runtime feature checks. The stock upstream release still targets x86-64-v3. Sandy Bridge hardware compatibility remains experimental until tested on a real i7-2700K-class CPU:
 ```powershell
-$env:RUSTFLAGS = "-C target-cpu=x86-64-v3"
-cargo build --release --bin larp
+cargo build --locked --release --bin larp
 ```
 
 **Launcher (`AmerLauncher.exe`)** - built-in Windows `.NET Framework 4.8` `csc.exe` (no extra SDK):
