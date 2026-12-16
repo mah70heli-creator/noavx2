@@ -58,7 +58,7 @@ jobs:
 
       - name: Build lightweight launcher
         shell: pwsh
-        run: .\launcher\build-gui.ps1 -OutputPath .\\target\\release\\AmerLauncher.exe
+        run: .\launcher\build-gui.ps1 -OutputPath .\target\release\AmerLauncher.exe
 
       - name: Upload Sandy Bridge runtime and launcher
         uses: actions/upload-artifact@v4
