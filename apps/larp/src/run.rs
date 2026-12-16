@@ -655,6 +655,11 @@ impl LateDlls {
                     show(name, dll.bind_imports(&resolver, self.policy)?);
                     set_image_path(dll.base(), &self.title_dir.join(name));
                 }
+                // Rewrite newly mapped title DLLs before their DllMain can execute.
+                // SAFETY: the DLLs are mapped and imports are bound; no code in them has run.
+                for (name, dll) in &new {
+                    unsafe { crate::ivy_bridge::install_image(name, dll)? };
+                }
                 // Visible before their `DllMain`s run, which may load more.
                 mapped.extend(new.iter().cloned());
                 new
