@@ -170,11 +170,31 @@ jobs:
         if: steps.filter.outputs.code_changed == 'true'
         run: cargo build --release -p larp
 
-      - name: Upload PR test binary (7-day artifact, trusted authors only)
+      - name: Build AMER launcher
+        if: steps.filter.outputs.code_changed == 'true'
+        shell: pwsh
+        run: |
+          ./launcher/build-gui.ps1 -OutputPath "$env:GITHUB_WORKSPACE\\target\\release\\AmerLauncher.exe"
+
+      - name: Verify AMER executables
+        if: steps.filter.outputs.code_changed == 'true'
+        shell: pwsh
+        run: |
+          $files = @("target/release/larp.exe", "target/release/AmerLauncher.exe")
+          foreach ($file in $files) {
+            if (-not (Test-Path $file)) { throw "Expected executable missing: $file" }
+            $item = Get-Item $file
+            if ($item.Length -le 0) { throw "Executable is empty: $file" }
+            Write-Host ("Verified {0} ({1:N0} bytes)" -f $file, $item.Length)
+          }
+
+      - name: Upload AMER game and launcher executables
         if: github.event_name == 'pull_request' && steps.filter.outputs.code_changed == 'true' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
         uses: actions/upload-artifact@v4
         with:
-          name: larp-pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: target/release/larp.exe
+          name: amer-windows-pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            target/release/larp.exe
+            target/release/AmerLauncher.exe
           retention-days: 7
           if-no-files-found: error
