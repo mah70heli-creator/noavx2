@@ -1386,9 +1386,9 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
     static START: std::sync::Once = std::sync::Once::new();
     START.call_once(|| {
         if lazy_pipelines() {
-            // Mirror VODKA's selective-startup hold without replaying the full
-            // manifest: queue compute and important graphics as the title creates them.
-            HOLD.store(true, Ordering::Relaxed);
+            // Never hold the title's menu/input hostage to background shader
+            // work. Keep the selective queue running while the game proceeds.
+            HOLD.store(false, Ordering::Relaxed);
             LISTED_QUEUED.store(true, Ordering::Relaxed);
             progress();
         } else {
@@ -1696,6 +1696,18 @@ static AT_PHASES: AtomicBool = AtomicBool::new(false);
 /// returns at once; in a first run the title stands on its loading screen
 /// until the batch is made, the count at the top ([`progress`]).
 pub fn wait_until_all_made() {
+    // Lazy mode treats pipeline preparation as background work, not part of
+    // the title's loading barrier. First-use pipelines are still made by the
+    // normal ready()/worker path; the first draw may hitch, but startup ends.
+    if lazy_pipelines() {
+        PHASES_DONE.store(true, Ordering::Relaxed);
+        crate::drivercache::world_ready();
+        tracing::info!(
+            still_queued = WAITING.load(Ordering::Relaxed),
+            "pipelines: lazy mode released the title without waiting for compilation"
+        );
+        return;
+    }
     let began = Instant::now();
     let waiting = WAITING.load(Ordering::Relaxed);
     feeder();
