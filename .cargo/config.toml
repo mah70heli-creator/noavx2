@@ -3,3 +3,8 @@
 # layer asks for none, and on Windows their set-up loads every module's
 # symbols through DbgHelp and changes `_NT_SYMBOL_PATH`.
 TRACY_CLIENT_SYS_CXXFLAGS = "-DTRACY_NO_CALLSTACK"
+
+# The noavx2 fork's Windows runtime is built for Sandy Bridge by default.
+# AVX2/BMI2 optimizations remain available only through runtime feature dispatch.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=sandybridge"]
