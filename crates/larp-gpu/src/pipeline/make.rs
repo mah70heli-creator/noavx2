@@ -1322,14 +1322,19 @@ fn queue(p: &Arc<Pending>) {
         return;
     }
     let compute = p.computes();
-    let should_queue = match pipeline_mode() {
-        PipelineMode::Full => true,
-        PipelineMode::Balanced | PipelineMode::Fast => compute || drawn_before(&p.key),
-        PipelineMode::Lazy => if compute {
-            HEARTBEAT.load(Ordering::Relaxed) == 0
-        } else {
-            drawn_before(&p.key)
-        },
+    let previously_drawn = !compute && drawn_before(&p.key);
+    let bake_or_cull = p.preload_tier.load(Ordering::Relaxed) == TIER_DRAWN;
+    let lazy = lazy_pipelines();
+    let should_queue = if lazy {
+        // VODKA's lazy path skips the full creation-list replay, but still
+        // makes compute, bake/cull and previously drawn graphics at startup.
+        compute || bake_or_cull || previously_drawn
+    } else {
+        match prepare_mode() {
+            PrepareMode::Full => true,
+            PrepareMode::Balanced => compute || bake_or_cull || previously_drawn,
+            PrepareMode::Fast => false,
+        }
     };
     if !should_queue {
         return;
@@ -1340,25 +1345,32 @@ fn queue(p: &Arc<Pending>) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PipelineMode {
+enum PrepareMode {
     Full,
     Balanced,
     Fast,
-    Lazy,
 }
 
-fn pipeline_mode() -> PipelineMode {
-    static MODE: OnceLock<PipelineMode> = OnceLock::new();
+fn prepare_mode() -> PrepareMode {
+    static MODE: OnceLock<PrepareMode> = OnceLock::new();
     *MODE.get_or_init(|| {
-        let value = std::env::var("LARP_PIPELINE_MODE").unwrap_or_default();
-        let mode = match value.trim().to_ascii_lowercase().as_str() {
-            "full" => PipelineMode::Full,
-            "fast" => PipelineMode::Fast,
-            "lazy" => PipelineMode::Lazy,
-            _ => PipelineMode::Balanced,
+        let raw = std::env::var("LARP_PREPARE_MODE").unwrap_or_default();
+        let mode = match raw.trim().to_ascii_lowercase().as_str() {
+            "full" => PrepareMode::Full,
+            "fast" => PrepareMode::Fast,
+            _ => PrepareMode::Balanced,
         };
-        tracing::info!(mode = ?mode, "pipelines: startup policy");
+        tracing::info!(mode = ?mode, "pipelines: preparation mode");
         mode
+    })
+}
+
+/// VODKA-style lazy compilation is independent of Full/Balanced/Fast.
+fn lazy_pipelines() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("LARP_LAZY_PIPELINES")
+            .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
     })
 }
 
@@ -1372,7 +1384,9 @@ fn queue_skips_warmed(warmed: bool, world: bool) -> bool {
 /// the workers. The first creation starts the listed ones ([`listed`]).
 pub(crate) fn created(p: Pending) -> Arc<Pending> {
     static LISTED: std::sync::Once = std::sync::Once::new();
-    LISTED.call_once(listed);
+    if !lazy_pipelines() {
+        LISTED.call_once(listed);
+    }
     CREATED[usize::from(p.computes())].fetch_add(1, Ordering::Relaxed);
     let p = shared(p);
     // The world's load (after the menu's hold, before the render phases):
