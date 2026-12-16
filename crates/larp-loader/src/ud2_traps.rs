@@ -428,8 +428,9 @@ unsafe fn emulate_avx2_gather(ctx: &mut CONTEXT, ins: &Instruction) -> bool {
         mask[mask_off..mask_off + data_bytes].fill(0);
     }
 
-    unsafe { write_ymm_bytes(ctx, dst_reg, &dst) }
-        && unsafe { write_ymm_bytes(ctx, mask_reg, &mask) }
+    let dst_written = unsafe { write_ymm_bytes(ctx, dst_reg, &dst) };
+    let mask_written = unsafe { write_ymm_bytes(ctx, mask_reg, &mask) };
+    dst_written && mask_written
 }
 
 #[cfg(windows)]
