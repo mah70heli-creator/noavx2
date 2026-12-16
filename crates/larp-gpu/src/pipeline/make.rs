@@ -765,11 +765,12 @@ fn parse_wait_budget(raw: Option<&str>) -> Option<Duration> {
 fn pipeline_wait_budget() -> Option<Duration> {
     static BUDGET: OnceLock<Option<Duration>> = OnceLock::new();
     *BUDGET.get_or_init(|| {
-        let budget = parse_wait_budget(std::env::var("LARP_PIPELINE_WAIT_MS").ok().as_deref());
+        let explicit = parse_wait_budget(std::env::var("LARP_PIPELINE_WAIT_MS").ok().as_deref());
+        let budget = explicit.or_else(|| (pipeline_mode() == PipelineMode::Fast).then_some(Duration::ZERO));
         if let Some(d) = budget {
             tracing::info!(
                 budget_ms = d.as_millis() as u64,
-                "pipelines: graphics pipelines use opt-in per-frame wait budget (LARP_PIPELINE_WAIT_MS)"
+                "pipelines: graphics pipelines use a per-frame wait budget"
             );
         }
         budget
@@ -1315,14 +1316,51 @@ pub(crate) fn shared(p: Pending) -> Arc<Pending> {
 /// Hands `p` to the workers unless it is queued or made, or one of its
 /// shaders is skipped (`LARP_SKIP_PIPELINES`).
 fn queue(p: &Arc<Pending>) {
-    // One made and released already has its blob: its first draw makes it,
-    // unless the title created it during its world's load: a blob on disk
-    // is not a live pipeline, so that one is made and kept now.
+    // A warmed graphics pipeline is left for its first draw unless the
+    // world's load explicitly asked to keep it resident.
     if queue_skips_warmed(p.warmed.load(Ordering::Relaxed), p.world.load(Ordering::Relaxed)) {
+        return;
+    }
+    if !queue_policy(pipeline_mode(), p.computes(), drawn_before(&p.key), HEARTBEAT.load(Ordering::Relaxed) != 0) {
         return;
     }
     if super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
         start(p, QUEUED);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PipelineMode {
+    Full,
+    Balanced,
+    Fast,
+    Lazy,
+}
+
+fn pipeline_mode() -> PipelineMode {
+    static MODE: OnceLock<PipelineMode> = OnceLock::new();
+    *MODE.get_or_init(|| {
+        let value = std::env::var("LARP_PIPELINE_MODE").unwrap_or_default();
+        let mode = match value.trim().to_ascii_lowercase().as_str() {
+            "full" => PipelineMode::Full,
+            "fast" => PipelineMode::Fast,
+            "lazy" => PipelineMode::Lazy,
+            _ => PipelineMode::Balanced,
+        };
+        tracing::info!(mode = ?mode, "pipelines: startup policy");
+        mode
+    })
+}
+
+/// Full queues every known/new pipeline. Balanced and Fast prepare compute
+/// plus graphics seen in earlier runs; unseen graphics compile in the
+/// background after their first request. Lazy also defers compute until its
+/// first dispatch, but only when this title build has a feedable watchdog.
+fn queue_policy(mode: PipelineMode, compute: bool, drawn_before: bool, watchdog_available: bool) -> bool {
+    match mode {
+        PipelineMode::Full => true,
+        PipelineMode::Balanced | PipelineMode::Fast => compute || drawn_before,
+        PipelineMode::Lazy => if compute { !watchdog_available } else { drawn_before },
     }
 }
 
@@ -2086,7 +2124,14 @@ fn worker_count() -> (usize, usize) {
     };
     let (workers, while_held) = match asked {
         Some(n) => (n, n),
-        None => (default, hold_workers_for(logical, ram_gib)),
+        None => match pipeline_mode() {
+            PipelineMode::Full => {
+                let held = hold_workers_for(logical, ram_gib);
+                (held, held)
+            }
+            PipelineMode::Fast => (default, default),
+            PipelineMode::Balanced | PipelineMode::Lazy => (default, hold_workers_for(logical, ram_gib)),
+        },
     };
     tracing::info!(workers, while_held, logical, ram_gib = ?ram_gib, "host pipeline workers: started");
     (workers, while_held)
