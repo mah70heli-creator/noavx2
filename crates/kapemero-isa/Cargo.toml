@@ -1,0 +1,27 @@
+[package]
+name = "kapemero-isa"
+description = "Kapemero-legacy: x86-64-v3 to Sandy Bridge (AVX1/SSE4.2) static in-place rewriter, Layer 3 near code-cave BMI/LZCNT/TZCNT compiler, UD2 trap table, and lock-free XSTATE VEH emulator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+tracing.workspace = true
+iced-x86 = { version = "1.22", features = ["decoder", "encoder", "instr_info", "intel"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Kernel",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true
