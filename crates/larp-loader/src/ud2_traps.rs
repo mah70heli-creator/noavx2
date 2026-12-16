@@ -379,8 +379,8 @@ unsafe fn emulate_avx2_gather(ctx: &mut CONTEXT, ins: &Instruction) -> bool {
         _ => 4usize,
     };
     if !matches!(dst_bytes, 16 | 32)
-        || !matches!(index_reg, Register::XMM0..=Register::XMM15 | Register::YMM0..=Register::YMM15)
-        || !matches!(mask_reg, Register::XMM0..=Register::XMM15 | Register::YMM0..=Register::YMM15)
+        || !(index_reg.is_xmm() || index_reg.is_ymm())
+        || !(mask_reg.is_xmm() || mask_reg.is_ymm())
     {
         return false;
     }
