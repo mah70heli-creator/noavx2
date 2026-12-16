@@ -1321,7 +1321,17 @@ fn queue(p: &Arc<Pending>) {
     if queue_skips_warmed(p.warmed.load(Ordering::Relaxed), p.world.load(Ordering::Relaxed)) {
         return;
     }
-    if !queue_policy(pipeline_mode(), p.computes(), drawn_before(&p.key), HEARTBEAT.load(Ordering::Relaxed) != 0) {
+    let compute = p.computes();
+    let should_queue = match pipeline_mode() {
+        PipelineMode::Full => true,
+        PipelineMode::Balanced | PipelineMode::Fast => compute || drawn_before(&p.key),
+        PipelineMode::Lazy => if compute {
+            HEARTBEAT.load(Ordering::Relaxed) == 0
+        } else {
+            drawn_before(&p.key)
+        },
+    };
+    if !should_queue {
         return;
     }
     if super::skipped_shader(&p.shaders).is_none() && !p.shaders.is_empty() {
@@ -1350,18 +1360,6 @@ fn pipeline_mode() -> PipelineMode {
         tracing::info!(mode = ?mode, "pipelines: startup policy");
         mode
     })
-}
-
-/// Full queues every known/new pipeline. Balanced and Fast prepare compute
-/// plus graphics seen in earlier runs; unseen graphics compile in the
-/// background after their first request. Lazy also defers compute until its
-/// first dispatch, but only when this title build has a feedable watchdog.
-fn queue_policy(mode: PipelineMode, compute: bool, drawn_before: bool, watchdog_available: bool) -> bool {
-    match mode {
-        PipelineMode::Full => true,
-        PipelineMode::Balanced | PipelineMode::Fast => compute || drawn_before,
-        PipelineMode::Lazy => if compute { !watchdog_available } else { drawn_before },
-    }
 }
 
 /// Whether [`queue`] leaves a pipeline to its first draw: one warmed from
