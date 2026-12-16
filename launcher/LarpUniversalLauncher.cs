@@ -2047,7 +2047,7 @@ namespace AmerLauncher
             AddRow(flp, "In-Game Trainer", "Enable trainer menu in F10 overlay.", _tgTrainer);
             AddRow(flp, "Stream Budget (MB)", "Streaming memory limit (Auto adapts dynamically).", _ddStreamBudget);
             AddRow(flp, "Shader Preparation", "Full checks every translated shader; Balanced checks compute and previously-used graphics; Fast translates shaders without extra D3D12 pipeline checks.", _ddPrepareMode);
-            AddRow(flp, "Lazy Pipeline Compilation", "Skip replaying the full pipeline creation list. Compute, bake/cull and previously-used graphics still prepare at startup; new areas may stutter on first visit.", _tgLazyPipelines);
+            AddRow(flp, "Lazy Pipeline Compilation", "Finish loading without waiting for shaders or pipelines. Compilation continues in the background; first-time areas may briefly stutter. Skips the large pipeline-list scan, which helps HDDs.", _tgLazyPipelines);
             AddRow(flp, "Water Halo Alias Fix", "Strict tiled memory aliasing for beach/water artifacts (uses more VRAM).", _tgStrictAlias);
 
             EventHandler sync = (s, e) =>
