@@ -1384,7 +1384,13 @@ fn queue_skips_warmed(warmed: bool, world: bool) -> bool {
 /// the workers. The first creation starts the listed ones ([`listed`]).
 pub(crate) fn created(p: Pending) -> Arc<Pending> {
     static LISTED: std::sync::Once = std::sync::Once::new();
-    if !lazy_pipelines() {
+    if lazy_pipelines() {
+        // Mirror VODKA's selective-startup hold without replaying the full
+        // manifest: queue compute and important graphics as the title creates them.
+        HOLD.store(true, Ordering::Relaxed);
+        LISTED_QUEUED.store(true, Ordering::Relaxed);
+        progress();
+    } else {
         LISTED.call_once(listed);
     }
     CREATED[usize::from(p.computes())].fetch_add(1, Ordering::Relaxed);
