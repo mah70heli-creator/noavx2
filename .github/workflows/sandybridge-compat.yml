@@ -56,10 +56,16 @@ jobs:
       - name: Build optimized Sandy Bridge binary
         run: cargo build --locked --release -p larp
 
-      - name: Upload Sandy Bridge build
+      - name: Build lightweight launcher
+        shell: pwsh
+        run: .\\launcher\\build-gui.ps1 -OutputPath .\\target\\release\\AmerLauncher.exe
+
+      - name: Upload Sandy Bridge runtime and launcher
         uses: actions/upload-artifact@v4
         with:
           name: AMER-SandyBridge-x64-${{ github.sha }}
-          path: target/release/larp.exe
+          path: |
+            target/release/larp.exe
+            target/release/AmerLauncher.exe
           if-no-files-found: error
           retention-days: 14
