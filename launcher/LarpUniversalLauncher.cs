@@ -520,7 +520,7 @@ namespace AmerLauncher
         public string ForceAf = "16";
         public string StreamBudget = "Auto";
         public string PrepareMode = "Balanced";
-        public bool LazyPipelines = false;
+        public bool LazyPipelines = true;
         public string AfterLaunch = "minimize";
 
         public bool SkipIntro = true;
