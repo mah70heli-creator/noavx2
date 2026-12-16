@@ -84,6 +84,24 @@ pub fn load(prepared: &PreparedImage, dir: &Path) -> Result<LoadedImage> {
         // SAFETY: just mapped, and no title code has run.
         unsafe { crate::tls::redirect(loaded.base(), &loaded.info) }?;
     }
+    // Apply Kapemero's static in-place/code-cave rewrite to every title image
+    // at the common mapping boundary. This covers the main EXE, eager DLLs,
+    // and DLLs loaded later, always before their first title instruction.
+    if kapemero_isa::veh::bridge_enabled() {
+        // SAFETY: LoadLibraryExW has mapped the image and no title code runs
+        // until the loader explicitly attaches/spawns it.
+        let stats = unsafe { kapemero_isa::patcher::patch_mapped_image(loaded.base()) }
+            .with_context(|| format!("preparing Sandy Bridge compatibility for {}", loaded.path.display()))?;
+        tracing::info!(
+            path = %loaded.path.display(),
+            in_place = stats.in_place_rewritten,
+            cave_lowered = stats.cave_lowered,
+            cave_kb = stats.cave_bytes / 1024,
+            silent_trapped = stats.silent_trapped,
+            remaining_veh = stats.remaining_veh,
+            "Kapemero Sandy Bridge image rewrite complete"
+        );
+    }
     tracing::debug!(
         base = format_args!("{:#x}", loaded.base()),
         preferred = format_args!("{:#x}", loaded.info.image_base),
