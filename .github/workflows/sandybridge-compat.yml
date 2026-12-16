@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sandybridge-\${{ github.workflow }}-\${{ github.ref }}
+  group: sandybridge-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -76,7 +76,7 @@ jobs:
       - name: Upload Sandy Bridge runtime and launcher
         uses: actions/upload-artifact@v4
         with:
-          name: AMER-SandyBridge-x64-\${{ github.sha }}
+          name: AMER-SandyBridge-x64-${{ github.sha }}
           path: |
             target/release/larp.exe
             target/release/AmerLauncher.exe
