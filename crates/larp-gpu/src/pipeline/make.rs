@@ -1512,6 +1512,18 @@ fn lazy_pipelines() -> bool {
         .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")))
 }
 
+fn should_preload(mode: PipelineMode, lazy: bool, compute_or_bake: bool, drawn: bool, _graphics: bool) -> bool {
+    if lazy {
+        compute_or_bake || drawn
+    } else {
+        match mode {
+            PipelineMode::Full => true,
+            PipelineMode::Balanced => compute_or_bake || drawn,
+            PipelineMode::Fast => false,
+        }
+    }
+}
+
 fn listed() {
     HOLD.store(true, Ordering::Relaxed);
     let spawned = std::thread::Builder::new().name("larp-pipelines-listed".into()).spawn(|| {
@@ -1531,15 +1543,7 @@ fn listed() {
         tracing::info!(?mode, lazy, "pipelines: startup preparation policy");
         let read = super::blobs::dir().map(|dir| super::created::read_listed(dir, |pending| {
             let p = shared(pending);
-            let should_queue = if lazy {
-                p.lasting() || drawn.contains(p.key())
-            } else {
-                match mode {
-                    PipelineMode::Full => true,
-                    PipelineMode::Balanced => p.computes() || drawn.contains(p.key()),
-                    PipelineMode::Fast => false,
-                }
-            };
+            let should_queue = should_preload(mode, lazy, p.computes(), drawn.contains(p.key()), p.lasting());
             if should_queue {
                 queue(&p);
                 queued += 1;
@@ -1557,7 +1561,7 @@ fn listed() {
             // used before, as guessed ones caused real creations on warm
             // starts. `takes_quad_mask` keeps the guess to pipelines that can
             // take the mask at all.
-            if let Some(g) = p.graphics.as_deref()
+            if should_queue && let Some(g) = p.graphics.as_deref()
                 && (with_variant.contains(p.key()) || (quad_prewarm() && g.takes_quad_mask()))
             {
                 queue(&shared(Pending::quad_of(&p)));
