@@ -1512,7 +1512,7 @@ fn lazy_pipelines() -> bool {
         .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")))
 }
 
-fn should_preload(mode: PipelineMode, lazy: bool, compute_or_bake: bool, drawn: bool, _graphics: bool) -> bool {
+fn should_preload(mode: PipelineMode, lazy: bool, compute_or_bake: bool, drawn: bool) -> bool {
     if lazy {
         compute_or_bake || drawn
     } else {
@@ -1543,7 +1543,7 @@ fn listed() {
         tracing::info!(?mode, lazy, "pipelines: startup preparation policy");
         let read = super::blobs::dir().map(|dir| super::created::read_listed(dir, |pending| {
             let p = shared(pending);
-            let should_queue = should_preload(mode, lazy, p.computes(), drawn.contains(p.key()), p.lasting());
+            let should_queue = should_preload(mode, lazy, p.computes() || p.lasting(), drawn.contains(p.key()));
             if should_queue {
                 queue(&p);
                 queued += 1;
