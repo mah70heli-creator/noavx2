@@ -1494,6 +1494,24 @@ fn in_world_load(hooked: bool, hold: bool, phases_done: bool, hold_ended_ms: u64
 /// variant is handled by [`ready`], including its usual cache lookup.
 /// `LARP_QUAD_PREWARM=1` ([`quad_prewarm`]) adds the variant of every
 /// pipeline that can take the mask.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PipelineMode { Full, Balanced, Fast }
+
+fn pipeline_mode() -> PipelineMode {
+    static MODE: OnceLock<PipelineMode> = OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("LARP_PIPELINE_MODE").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        "full" => PipelineMode::Full,
+        "fast" => PipelineMode::Fast,
+        _ => PipelineMode::Balanced,
+    })
+}
+
+fn lazy_pipelines() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_LAZY_PIPELINES")
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes")))
+}
+
 fn listed() {
     HOLD.store(true, Ordering::Relaxed);
     let spawned = std::thread::Builder::new().name("larp-pipelines-listed".into()).spawn(|| {
@@ -1507,10 +1525,25 @@ fn listed() {
         // What is read here is also what the first save of the list needs
         // of the files (`super::created::seed`), so that the blobs' writer
         // does not read and key them again; only when both read whole.
+        let mode = pipeline_mode();
+        let lazy = lazy_pipelines();
+        let drawn = super::created::drawn();
+        tracing::info!(?mode, lazy, "pipelines: startup preparation policy");
         let read = super::blobs::dir().map(|dir| super::created::read_listed(dir, |pending| {
             let p = shared(pending);
-            queue(&p);
-            queued += 1;
+            let should_queue = if lazy {
+                p.lasting() || drawn.contains(p.key())
+            } else {
+                match mode {
+                    PipelineMode::Full => true,
+                    PipelineMode::Balanced => p.computes() || drawn.contains(p.key()),
+                    PipelineMode::Fast => false,
+                }
+            };
+            if should_queue {
+                queue(&p);
+                queued += 1;
+            }
             // `LARP_QUAD_PREWARM=1`: also every pipeline that can take the
             // quad sample mask (the title's dithered fade-in), not only those
             // an earlier run's draw asked a variant of. An unseen variant is
