@@ -13,6 +13,8 @@ mod hooks;
 mod host_name;
 mod hud_virtual;
 mod inspect;
+mod ivy_bridge;
+mod ivy_bridge_rewriter;
 mod mips;
 mod mods;
 #[cfg(windows)]

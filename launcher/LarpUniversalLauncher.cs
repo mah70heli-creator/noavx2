@@ -520,6 +520,8 @@ namespace AmerLauncher
         public string ForceAf = "16";
         public string StreamBudget = "Auto";
         public string AfterLaunch = "minimize";
+        public string PipelineMode = "balanced";
+        public bool LazyPipelines = true;
 
         public bool SkipIntro = true;
         public bool RayTracing = true;
@@ -598,6 +600,8 @@ namespace AmerLauncher
                         case "force_af": c.ForceAf = v; break;
                         case "stream_budget": c.StreamBudget = v; break;
                         case "after_launch": c.AfterLaunch = v; break;
+                        case "pipeline_mode": c.PipelineMode = (v == "full" || v == "balanced" || v == "fast") ? v : "balanced"; break;
+                        case "lazy_pipelines": c.LazyPipelines = b; break;
                         case "skip_intro": c.SkipIntro = b; break;
                         case "ray_tracing": c.RayTracing = b; break;
                         case "optimize_6gb_vram": c.Optimize6GbVram = b; break;
@@ -639,6 +643,8 @@ namespace AmerLauncher
             sb.AppendLine("force_af = " + ForceAf);
             sb.AppendLine("stream_budget = " + StreamBudget);
             sb.AppendLine("after_launch = " + AfterLaunch);
+            sb.AppendLine("pipeline_mode = " + PipelineMode);
+            sb.AppendLine("lazy_pipelines = " + (LazyPipelines ? "1" : "0"));
             sb.AppendLine("skip_intro = " + (SkipIntro ? "1" : "0"));
             sb.AppendLine("ray_tracing = " + (RayTracing ? "1" : "0"));
             sb.AppendLine("optimize_6gb_vram = " + (Optimize6GbVram ? "1" : "0"));
@@ -1475,6 +1481,8 @@ namespace AmerLauncher
         private readonly Dictionary<string, AccentButton> _advCatButtons = new Dictionary<string, AccentButton>();
         private SegmentedControl _segConsole, _segDisplayMode, _segForceAf, _segAfterLaunch;
         private ModernDropdown _ddStreamBudget;
+        private ModernDropdown _ddPipelineMode;
+        private ToggleSwitch _tgLazyPipelines;
         private ToggleSwitch _tgOpt6Gb, _tgRt, _tgSkipIntro, _tgHdr, _tgForce60, _tgNoTearing, _tgTrainer, _tgStrictAlias;
         private Label _lblGameDirVal, _lblNvHeapVal, _lblPagefileVal, _lblDiskVal, _lblAdvUpdateVal;
         private AccentButton _btnNvHeap, _btnPagefile, _btnAdvCheckUpdate;
@@ -1998,6 +2006,8 @@ namespace AmerLauncher
             _segForceAf = new SegmentedControl(new[] { "16", "8", "4", "0" }, _dpi);
             _segAfterLaunch = new SegmentedControl(new[] { "minimize", "close", "keep" }, _dpi);
             _ddStreamBudget = new ModernDropdown(new[] { "Auto", "2048", "2560", "3072", "3584", "4096" }, _dpi, 140, true);
+            _ddPipelineMode = new ModernDropdown(new[] { "full", "balanced", "fast" }, _dpi, 140);
+            _tgLazyPipelines = new ToggleSwitch(_dpi);
             _tgOpt6Gb = new ToggleSwitch(_dpi);
             _tgRt = new ToggleSwitch(_dpi);
             _tgSkipIntro = new ToggleSwitch(_dpi);
@@ -2030,6 +2040,8 @@ namespace AmerLauncher
             AddRow(flp, "On Launch", "What AMER does after launching the game.", _segAfterLaunch);
             AddRow(flp, "In-Game Trainer", "Enable trainer menu in F10 overlay.", _tgTrainer);
             AddRow(flp, "Stream Budget (MB)", "Streaming memory limit (Auto adapts dynamically).", _ddStreamBudget);
+            AddRow(flp, "Pipeline Preparation", "Full validates all listed PSOs; Balanced prepares compute and previously used graphics; Fast skips offline PSO warmup for quickest start.", _ddPipelineMode);
+            AddRow(flp, "Lazy Pipeline", "Skip full startup replay; warm compute/bake/cull and graphics PSOs previously used. Unseen pipelines compile on demand and may stutter on first visit.", _tgLazyPipelines);
             AddRow(flp, "Water Halo Alias Fix", "Strict tiled memory aliasing for beach/water artifacts (uses more VRAM).", _tgStrictAlias);
 
             EventHandler sync = (s, e) =>
@@ -2048,6 +2060,8 @@ namespace AmerLauncher
                 _cfg.ForceAf = _segForceAf.SelectedValue;
                 _cfg.AfterLaunch = _segAfterLaunch.SelectedValue;
                 _cfg.StreamBudget = _ddStreamBudget.SelectedValue;
+                _cfg.PipelineMode = _ddPipelineMode.SelectedValue;
+                _cfg.LazyPipelines = _tgLazyPipelines.Checked;
                 _cfg.SkipIntro = _tgSkipIntro.Checked;
                 _cfg.HdrOutput = _tgHdr.Checked;
                 _cfg.Force60Hz = _tgForce60.Checked;
@@ -2085,6 +2099,8 @@ namespace AmerLauncher
             _segForceAf.SelectedChanged += sync;
             _segAfterLaunch.SelectedChanged += sync;
             _ddStreamBudget.SelectedChanged += sync;
+            _ddPipelineMode.SelectedChanged += sync;
+            _tgLazyPipelines.CheckedChanged += sync;
             _tgSkipIntro.CheckedChanged += sync;
             _tgHdr.CheckedChanged += sync;
             _tgForce60.CheckedChanged += sync;
@@ -2645,6 +2661,8 @@ namespace AmerLauncher
                 _segForceAf.SelectedValue = _cfg.ForceAf;
                 _segAfterLaunch.SelectedValue = _cfg.AfterLaunch;
                 _ddStreamBudget.SelectedValue = _cfg.StreamBudget;
+                _ddPipelineMode.SelectedValue = _cfg.PipelineMode;
+                _tgLazyPipelines.Checked = _cfg.LazyPipelines;
                 _tgSkipIntro.Checked = _cfg.SkipIntro;
                 _tgHdr.Checked = _cfg.HdrOutput;
                 _tgForce60.Checked = _cfg.Force60Hz;
@@ -3141,6 +3159,8 @@ namespace AmerLauncher
             env["LARP_GAME_DIR"] = _gameDir;
             env["LARP_CACHE_DIR"] = Path.Combine(_larpRoot, cacheSubDir);
             env["LARP_DATA_DIR"] = Path.Combine(_larpRoot, "data");
+            env["LARP_PIPELINE_MODE"] = _cfg.PipelineMode;
+            env["LARP_LAZY_PIPELINES"] = _cfg.LazyPipelines ? "1" : "0";
             env["LARP_DLSS_PATH"] = Path.Combine(_larpRoot, @"bin\dlss");
             env["LARP_FSR_PATH"] = Path.Combine(_larpRoot, @"bin\fsr");
             env["LARP_STREAMLINE_DIR"] = Path.Combine(_larpRoot, @"bin\streamline");

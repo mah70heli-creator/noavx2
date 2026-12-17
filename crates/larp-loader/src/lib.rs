@@ -36,6 +36,7 @@ mod stacks;
 mod threads;
 mod thunks;
 mod tls;
+mod ud2_traps;
 #[cfg(feature = "diagnostics")]
 mod tls_watch;
 pub mod vehicle_notch;
@@ -54,7 +55,8 @@ pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use stacks::{dump_stacks, dump_stacks_on_schedule};
 pub use threads::disable_thread_calls;
 pub use thunks::UnimplementedPolicy;
-pub use tls::title_tls_index;
+pub use tls::{CodeSlab, patch_code, title_tls_index};
+pub use ud2_traps::register_ud2_traps;
 #[cfg(feature = "diagnostics")]
 pub use tls_watch::{TlsWatchCounts, tls_watch_counts};
 pub use windows::{

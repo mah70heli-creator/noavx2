@@ -308,6 +308,16 @@ pub fn run(
     crate::hooks::console_insn_fast_paths(&hash, image.base());
     crate::hooks::fence_wait(&hash, image.base());
     crate::hooks::pongo_rt_tune(&hash, image.base());
+    // Rewrite unsupported Zen 2 instructions before any title thread executes.
+    // Covers the main image and every initially loaded title DLL.
+    let exe_name = exe.file_name().and_then(|n| n.to_str()).unwrap_or("title.exe");
+    // SAFETY: images are mapped and bound; no title thread has started yet.
+    unsafe {
+        crate::ivy_bridge::install_image(exe_name, &image)?;
+        for (name, dll) in &dlls {
+            crate::ivy_bridge::install_image(name, dll)?;
+        }
+    }
     let late = LateDlls {
         host: resolver.host.clone(),
         title_dir: title_dir.to_owned(),
@@ -643,6 +653,8 @@ impl LateDlls {
                     );
                     show(name, dll.bind_imports(&resolver, self.policy)?);
                     set_image_path(dll.base(), &self.title_dir.join(name));
+                    // SAFETY: newly mapped and bound DLL; not attached or executing yet.
+                    unsafe { crate::ivy_bridge::install_image(name, dll)? };
                 }
                 // Visible before their `DllMain`s run, which may load more.
                 mapped.extend(new.iter().cloned());
